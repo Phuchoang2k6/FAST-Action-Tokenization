@@ -1,8 +1,8 @@
 numpy
 scipy
+tokenizers
 matplotlib
 pandas
 scikit-learn
-tokenizers
 jupyter
 pytest
