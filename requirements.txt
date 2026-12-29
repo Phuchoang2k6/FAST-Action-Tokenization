@@ -1,8 +1,9 @@
-numpy
-scipy
-tokenizers
-matplotlib
-pandas
-scikit-learn
-jupyter
-pytest
+numpy==2.6.0
+scipy==1.18.1
+pandas==3.1.2
+matplotlib==3.11.2
+tokenizers==0.23.3
+pytest==9.2.0
+scikit-learn==1.10.0
+jupyter==1.1.1
+ipykernel==7.4.0

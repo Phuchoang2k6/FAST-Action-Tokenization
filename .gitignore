@@ -1,12 +1,51 @@
-__pycache__/
-*.py[cod]
+# Python virtual environments
 .venv/
 venv/
 env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Testing
 .pytest_cache/
+.coverage
+htmlcov/
+
+# Jupyter Notebook
 .ipynb_checkpoints/
+
+# IDE
+.vscode/
+.idea/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+
+# Environment variables
 .env
+.env.*
+
+# Temporary files
+*.tmp
+*.log
+
+# Operating system
 .DS_Store
 Thumbs.db
-data/raw/
-data/processed/
+Desktop.ini
+
+# LaTeX temporary files
+*.aux
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.bbl
+*.blg
+*.lof
+*.lot

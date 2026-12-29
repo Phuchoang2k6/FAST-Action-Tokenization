@@ -7,36 +7,80 @@ from tokenizers.trainers import BpeTrainer
 
 class IntegerBPE:
     """
-    BPE tokenizer for integer coefficient sequences.
+    BPE tokenizer for signed 16-bit integer coefficient sequences.
 
-    Integer values are mapped to Unicode Private Use Area
-    characters to avoid control characters and whitespace.
+    Each integer is mapped to two Unicode Private Use Area characters:
+    high byte and low byte.
+
+    Supported integer range: [-32768, 32767].
     """
 
     UNICODE_OFFSET = 0xE000
-    ALPHABET_MIN = -128
-    ALPHABET_MAX = 127
+
+    INTEGER_MIN = -32768
+    INTEGER_MAX = 32767
+
+    BYTE_MIN = 0
+    BYTE_MAX = 255
+
     def __init__(self, vocab_size=1024, min_frequency=2):
         self.vocab_size = int(vocab_size)
         self.min_frequency = int(min_frequency)
 
-        self.min_token = None
-        self.max_token = None
-        self.alphabet_size = None
+        self.min_token = self.INTEGER_MIN
+        self.max_token = self.INTEGER_MAX
+        self.alphabet_size = 256
+
         self.tokenizer = None
 
     def _to_text(self, values):
         values = np.asarray(values, dtype=np.int64).reshape(-1)
 
-        shifted = values - self.ALPHABET_MIN
-
-        if np.any(shifted < 0) or np.any(shifted > 255):
+        if np.any(values < self.INTEGER_MIN) or np.any(
+            values > self.INTEGER_MAX
+        ):
             raise ValueError(
                 f"Coefficient outside supported range "
-                f"[{self.ALPHABET_MIN}, {self.ALPHABET_MAX}]."
+                f"[{self.INTEGER_MIN}, {self.INTEGER_MAX}]."
             )
 
-        return "".join(chr(self.UNICODE_OFFSET + int(v)) for v in shifted)
+        # Convert signed integers to unsigned 16-bit representation.
+        shifted = values - self.INTEGER_MIN
+
+        high_bytes = (shifted >> 8) & 255
+        low_bytes = shifted & 255
+
+        chars = []
+
+        for high, low in zip(high_bytes, low_bytes):
+            chars.append(chr(self.UNICODE_OFFSET + int(high)))
+            chars.append(chr(self.UNICODE_OFFSET + int(low)))
+
+        return "".join(chars)
+
+    def _from_text(self, text):
+        if len(text) % 2 != 0:
+            raise ValueError("Invalid BPE output: odd number of characters.")
+
+        byte_values = np.fromiter(
+            (
+                ord(char) - self.UNICODE_OFFSET
+                for char in text
+            ),
+            dtype=np.int64
+        )
+
+        if np.any(byte_values < self.BYTE_MIN) or np.any(
+            byte_values > self.BYTE_MAX
+        ):
+            raise ValueError("Invalid character in BPE output.")
+
+        high = byte_values[0::2]
+        low = byte_values[1::2]
+
+        shifted = (high << 8) | low
+
+        return shifted + self.INTEGER_MIN
 
     def fit(self, sequences):
         arrays = [
@@ -49,19 +93,17 @@ class IntegerBPE:
 
         all_values = np.concatenate(arrays)
 
-        self.min_token = self.ALPHABET_MIN
-        self.max_token = self.ALPHABET_MAX
-        self.alphabet_size = self.max_token - self.min_token + 1
-
-        if self.alphabet_size > self.vocab_size:
+        if np.any(all_values < self.INTEGER_MIN) or np.any(
+            all_values > self.INTEGER_MAX
+        ):
             raise ValueError(
-                f"Alphabet size {self.alphabet_size} exceeds "
-                f"vocab_size {self.vocab_size}."
+                f"Coefficient outside supported range "
+                f"[{self.INTEGER_MIN}, {self.INTEGER_MAX}]."
             )
 
         alphabet = [
             chr(self.UNICODE_OFFSET + i)
-            for i in range(self.alphabet_size)
+            for i in range(256)
         ]
 
         corpus = [self._to_text(seq) for seq in arrays]
@@ -85,7 +127,9 @@ class IntegerBPE:
 
     def encode(self, values):
         self._check()
+
         text = self._to_text(values)
+
         return self.tokenizer.encode(text).ids
 
     def decode(self, ids):
@@ -101,13 +145,7 @@ class IntegerBPE:
 
         text = "".join(pieces)
 
-        return np.fromiter(
-            (
-                ord(char) - self.UNICODE_OFFSET + self.ALPHABET_MIN
-                for char in text
-            ),
-            dtype=np.int64
-        )
+        return self._from_text(text)
 
     def _check(self):
         if self.tokenizer is None:
